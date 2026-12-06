@@ -27,123 +27,84 @@ goes on the console's SD card, on your own machine.
 
 ## Start here
 
-This is a **source release**: build the NRO on Windows from your own game before copying
-anything to the Switch. Follow these steps in order:
+In short: install the programs once, put your game files in `input`, double-click
+`build.bat`, copy the result to the SD card.
 
-1. [Check requirements](#step-1--check-requirements), including the exact game and TU.
-2. [Prepare original files and dependencies](#step-2--prepare-your-inputs-and-dependencies).
-3. [Run the installer](#step-3--build-the-switch-installation) from the repository root.
-4. [Copy the generated folder and launch](#step-4--launch-on-the-console) using title takeover.
+### 1. Install the programs (only once)
 
-If a step fails, stop there and read its error; skipping shaders or other required build
-stages does not produce a complete installation. Technical details: [docs/BUILD.md](docs/BUILD.md).
+Open **PowerShell** and run these lines one by one (or install the same programs by hand):
 
-## Step 1 — check requirements
-
-A Windows PC (the toolchain is Windows; nothing else is tested):
-
-| What | Why |
-|---|---|
-| Your own copy of the game | `default.xex`, `Data_Core.wad`, the `Deck_*.WAD` files and the Title Update (`default.xexp`, `Update_Data_Core.wad`, `Update_Data_Decks.wad`). Optional: the DLC packages. |
-| Python 3.8 or newer | the installer and the tools, plus `Pillow`, `numpy` and `xxhash` (`py -m pip install Pillow numpy xxhash`) |
-| Visual Studio 2022 Build Tools | CMake and Ninja (no MSVC compiler needed) |
-| LLVM / clang | to build the ReXGlue code generator |
-| [devkitPro](https://devkitpro.org) with the `switch-dev` packages | devkitA64, libnx and deko3d: the console toolchain |
-| `git` | to fetch the SDK's large third-party libraries (once) |
-| `plume`, `uam`, `imgui`, `reblue-XenosRecomp` | `--thirdparty`; see [THIRD_PARTY.md](THIRD_PARTY.md) |
-
-## Step 2 — prepare your inputs and dependencies
-
-Download and extract this repository's source ZIP, or clone it with Git. Open a Windows
-**cmd.exe** terminal in that folder; the examples use `^` for line continuation (not
-PowerShell's syntax). Install the tools and Python modules listed in step 1.
-
-Extract your own base game and Title Update into separate input folders. If you have
-STFS packages rather than loose files, run the supplied extractor for each package:
-
-```bat
-py -3 tools/stfs_extract.py "C:\my-package" "C:\extracted-files"
+```powershell
+winget install Python.Python.3.12
 ```
 
-Keep the originals unchanged. Check the required filenames and hashes against the game
-profile linked below. Optional DLC can be omitted; the required Title Update cannot.
-
-Fill the SDK dependencies before the first build:
-
-```bat
-py -3 install/fetch_thirdparty.py
+```powershell
+winget install Git.Git
 ```
 
-This fetch uses the network. To use an existing SDK checkout with its submodules,
-add `--source "C:\local-rexglue-sdk"`. Separately prepare `--thirdparty` with the
-port-compatible dependencies listed in [THIRD_PARTY.md](THIRD_PARTY.md). Fetching the
-SDK libraries does not supply those application dependencies. Use a new output folder
-outside this source repository; keep your source, input game and output folders separate.
-
-## Step 3 — build the Switch installation
-
-```bat
-py -3 install\install.py --game mtg13 ^
-    --data  "C:\ruta\a\tus\archivos\del\juego" ^
-    --dlc   "C:\ruta\a\los\paquetes\dlc" ^
-    --tu    "C:\ruta\a\tu\title\update" ^
-    --icon  "C:\ruta\a\tu\icono.jpg" ^
-    --thirdparty "C:\ruta\a\thirdparty" ^
-    --out   "C:\ruta\a\la\salida"
+```powershell
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --includeRecommended"
 ```
 
-`--dlc` and `--icon` are optional. `--tu` can be omitted only when the required TU files
-are already available in the supplied data locations. The SDK source is in `sdk/`; prepare its libraries in step 2.
+(The Visual Studio Build Tools bring the C++ libraries, CMake, Ninja and clang the build uses.)
 
-`--data` must contain the game files; `--xex`/`--xexp` can point at them individually if they are elsewhere. Add
-`--dry-run` to see every step and command without touching anything. `install\install.py --help` lists the rest.
+Then install **devkitPro** with its [graphical installer](https://github.com/devkitPro/installer/releases)
+(the `devkitProUpdater` `.exe`): keep the default folder `C:\devkitPro` and tick
+**Switch Development**.
 
-The NRO's **icon is yours**: `--icon <image>` (256x256 JPEG or PNG). Without it the build makes an NRO with no icon;
-nothing of the sort is distributed with this repository.
+Restart the PC after installing everything. You do not need to install anything else:
+`build.bat` installs the Python packages it needs and downloads the build dependencies
+by itself (about 1.5 GB, only the first time).
 
-What the installer does, in order:
+### 2. Download this project
 
-1. checks Python, CMake, Ninja, clang, devkitPro and the Python modules, and tells you what to install if any is missing;
-2. checks the SHA256 of every file you supplied (tables below) and refuses to continue if one does not match;
-3. copies the game to a work folder outside the repository;
-4. draws the PlayStation and Switch button icon variants from the game's own textures (`tools/mtg13_iconos.py`);
-5. builds the menus from *your* copy of the game, on the fly (`install/lua13.py`): the main menu loses the entries that
-   need Xbox Live, achievements and the store, the "reloading content" notice stops covering the screen at every start,
-   and the Settings menu gains language, button icons and DLC rows. No script text and no bytecode of the game is
-   distributed with this repository;
-6. translates the game's shaders for the console's GPU (`--skip-shaders` to leave this out);
-7. builds the asset pack (`game_root.nxpack` + `.nxidx`);
-8. runs the ReXGlue code generator on your `default.xex`;
-9. compiles the `.nro` with devkitA64 (with your `--icon`, if given);
-10. leaves `switch\mtg13-nx\`, ready for the SD card, next to a `SHA256_mtg13-nx.txt` of everything in it.
+Click **Code → Download ZIP** at the top of this page and extract it to a **short folder
+without special letters**, for example `C:\m13-nx` (long paths such as the Downloads
+folder can break the compiler; `build.bat` tells you if the path is too long).
 
-Preserve existing saves and settings when updating. Copy only the generated
-installation, not the source repository or original Xbox package.
+### 3. Put your game files in `input`
 
-Then copy **that folder** to `sdmc:/switch/` on the console (Hekate's USB mass storage is the most reliable way for
-many files; MTP works for single files but its listing went stale in testing — always read back and compare).
+Copy into the `input` folder, **as they are** (whole folders are fine):
 
-### Files you have to provide
+| What | File | Needed |
+|---|---|---|
+| The game (XBLA) | the package in `58411213\000D0000\`, about 1.3 GB | yes |
+| Title Update #1 | `TU_1C424GJ_0000004000000.0000000000081`, about 4 MB | yes |
+| DLC (expansion, deck packs, unlocks) | the packages in `58411213\00000002\` | no |
+| Your icon for the Homebrew Menu | `icon.png` or `icon.jpg`, any size | no |
 
-| File | Where | SHA256 | Size |
-|---|---|---|---|
-| `default.xex` | base game (the `58411213` folder of your XBLA copy) | `726e26b408c7cd9078bc60dd3555de6e92c4c55dbb768c03b2e909bf4ace0bc8` | 13 381 632 |
-| `default.xexp` | Title Update | `87fda35677d9cfd626123609b52aa4fcb775ca1fca4817247bd5aaff770f8aed` | 907 264 |
-| `Data_Core.wad` | base game | `e368c17dcf039e34a8bce361116b35ce749cf664693700f4796971edc56c5bf5` | 477 968 733 |
-| `Update_Data_Core.wad` | Title Update | `31db6492020e94cd38e6a165afb8be6bdcc79b9e16aa35fb9c50e0e5fcec610d` | 2 548 730 |
-| `Update_Data_Decks.wad` | Title Update | `ff10f9908d730c85e89de90c3c8de7930c3e340d4c09b713489f8d55dcd696e7` | 512 351 |
+Compressed files (`.zip`, `.7z`) must be extracted first. Every file is checked by its
+SHA-256; modified copies are rejected. The exact hashes are in
+[install/games/mtg13.json](install/games/mtg13.json).
 
-The Title Update package itself (`TU_1C424GJ_0000004000000.0000000000081`) is checked when you pass `--tu`. Its
-SHA256, the 67 `Deck_*.WAD` hashes and the five DLC packages are in
-[`install/games/mtg13.json`](install/games/mtg13.json). Without the DLC the base campaign still works.
+### 4. Optional: name, author and icon
 
-## Step 4 — launch on the console
+Open `settings.ini` with Notepad to change the name and author shown in the Homebrew Menu,
+or the path of the icon. The icon is cropped to a square and resized for you. You can
+change them later and run `build.bat` again: only the NRO is rebuilt, in a few minutes.
 
-Hold **R** while starting any game from the home menu, then open the Homebrew Menu and start `mtg13`. A title takeover
-is required: from the Album the applet does not get enough memory.
+### 5. Double-click `build.bat`
 
-At its first start the game writes `sdmc:/switch/mtg13-nx/mtg13.toml` with only your options. Everything else is
-compiled in.
+It checks the programs (and tells you how to install any that is missing), checks your
+files, downloads the dependencies the first time and builds everything. The first build
+takes a long time (one to several hours, depending on the PC); leave the window open.
+
+If it stops with an error, read the message, fix it and double-click `build.bat` again:
+the steps that already finished are not repeated. Everything is also written to
+`output\build.log` (attach it if you ask for help).
+
+### 6. Copy to the SD card and play
+
+When it says **READY**, copy the `output\switch` folder to the root of the SD card (so the
+game ends up in `sdmc:/switch/mtg13-nx/`). When updating, copy over the old files and do not
+delete the folder on the SD card: your saves and settings live in it.
+
+Start the game with **title takeover**: hold **R** while you open any installed game, then
+pick Magic 2013 in the Homebrew Menu. From the Album it does not get enough memory.
+
+Advanced: `build.bat --check` only checks the programs and files; `--help` lists the other
+options. Technical details of every step: [docs/BUILD.md](docs/BUILD.md);
+what was tested: [docs/VALIDATION.md](docs/VALIDATION.md).
 
 ## What works
 
@@ -174,9 +135,9 @@ Taken from the port's own notes (not everything here could be tested before publ
 
 ## What is not in this repository
 
-- `app/thirdparty/` — `plume`, `uam`, `imgui` and `reblue-XenosRecomp`: pass it with `--thirdparty`.
+- `app/thirdparty/` — `plume`, `uam`, `imgui` and `reblue-XenosRecomp`: downloaded automatically from the pinned renut-nx revision.
 - The **large** third-party libraries of the SDK (`sdk/thirdparty/`): each one has a public repository and its own
-  license, so they are fetched instead of copied — `install\fetch_thirdparty.py`. The SDK's own source, its CMake and
+  license, so they are fetched instead of copied — `tools/fetch_thirdparty.py`. The SDK's own source, its CMake and
   the small dependencies **are** here.
 - Any result of running the build: the generated C++ of your game, the asset pack, the shaders, the `.nro`, the button
   icon variants, the patched Lua and the NRO icon.
@@ -188,16 +149,16 @@ own code (`app/`), its configuration (`app/*.toml`), the CMake glue, the toolcha
 
 ```
 app/                the port's own code (C++), its CMake glue and configuration
-install/            install.py, lua13.py (the menus), fetch_thirdparty.py and games/mtg13.json
+install/            install.py, lua13.py (the menus), thirdparty_overlay/ and games/mtg13.json
 sdk/                the ReXGlue fork this port uses (source and CMake; its big libraries are fetched)
-tools/              the tools the installer runs (WAD, Lua, shaders, icons, asset pack) + check_clean.py
+tools/              dependency fetcher, STFS extraction, shaders, icons, asset pack and publication checks
+input/              put the original Xbox packages and optional icon here
+build.bat           Windows launcher
+settings.ini        Homebrew Menu name, author and icon
 docs/BUILD.md       how the pieces fit, step by step
 THIRD_PARTY.md      every dependency, its origin and its license
 LICENSE               the license of this repository: GNU GPL v3 or later
 ```
-
-Another game of the saga is installed by adding `install/games/<game>.json` with its own hashes, paths and Lua patches;
-the installer is not specific to Magic 2013.
 
 ## Credits
 

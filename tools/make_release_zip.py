@@ -14,6 +14,7 @@ import argparse
 import os
 import sys
 import zipfile
+import subprocess
 
 
 def main():
@@ -26,24 +27,27 @@ def main():
     a = ap.parse_args()
 
     repo = os.path.abspath(a.repo)
+    for checker in ('check_clean.py', 'check_includes.py'):
+        subprocess.run([sys.executable, os.path.join(repo, 'tools', checker), '--repo', repo], check=True)
     root = 'mtg13-nx-' + a.version
     out_dir = a.out or os.path.join(os.path.dirname(repo), 'work', 'release')
     os.makedirs(out_dir, exist_ok=True)
     dst = os.path.join(out_dir, root + '.zip')
 
-    ignored = {'__pycache__', '.git'}
     total = 0
     total_bytes = 0
+    sys.path.insert(0, os.path.join(repo, 'tools'))
+    from check_clean import git_files
+    listed = git_files(repo)
+    if listed is None:
+        ap.error('packaging needs a Git checkout')
     with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as z:
-        for base, dirs, files in os.walk(repo):
-            dirs[:] = sorted(d for d in dirs if d not in ignored)
-            for nombre in sorted(files):
-                src = os.path.join(base, nombre)
-                rel = os.path.relpath(src, repo).replace(os.sep, '/')
-                arc = root + '/' + rel
-                z.write(src, arc)
-                total += 1
-                total_bytes += os.path.getsize(src)
+        for rel in listed:
+            src = os.path.join(repo, *rel.split('/'))
+            arc = root + '/' + rel
+            z.write(src, arc)
+            total += 1
+            total_bytes += os.path.getsize(src)
 
     size = os.path.getsize(dst)
     print('release: %s' % dst)

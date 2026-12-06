@@ -39,7 +39,7 @@ EXT_PROHIBIDAS = {
     '.xex', '.xexp', '.xbe', '.xap', '.wad', '.nxpack', '.nxidx', '.pack', '.nsp', '.xci', '.nro', '.nso', '.nca',
     '.bin', '.tdx', '.dds', '.luac', '.lua', '.lob', '.xma', '.wmv', '.bik', '.ogg', '.wav', '.mp3', '.iso',
     '.stfs', '.elf', '.kip', '.pak', '.zip', '.7z', '.rar', '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.ico',
-    '.ttf', '.otf', '.pdb', '.dll', '.exe', '.obj', '.lib', '.a', '.o',
+    '.raw', '.ttf', '.otf', '.pdb', '.dll', '.exe', '.obj', '.lib', '.a', '.o',
 }
 # In the sold zone only what is a binary or game data is forbidden: their documentation images and test data are
 # their authors'.
@@ -49,7 +49,17 @@ EXT_VENDIDA = {
     '.stfs', '.elf', '.kip', '.pak', '.zip', '.7z', '.rar', '.pdb', '.dll', '.exe', '.obj', '.lib', '.a', '.o',
 }
 CARPETAS_PROHIBIDAS = {'generated', 'obj', 'bin', 'build', 'out'}
-CARPETAS_IGNORADAS = {'.git', '__pycache__'}   # the ones Python leaves when running the tools
+
+
+def git_files(repo):
+    """Files Git tracks or would add (not ignored), or None outside a Git checkout."""
+    import subprocess
+    try:
+        out = subprocess.run(['git', '-C', repo, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+                             capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return sorted({p.decode('utf-8') for p in out.split(b'\0') if p and os.path.isfile(os.path.join(repo, p.decode('utf-8')))})
 TEXTO = {'.py', '.md', '.toml', '.json', '.txt', '.cmake', '.cpp', '.h', '.hpp', '.inc', '.hlsl', '.hlsli', '.sh',
          '.ps1', '.yml', '.yaml', '.gitignore', '.in'}
 
@@ -142,7 +152,7 @@ def cabecera(ruta, solo_juego=False):
             if magic == b'LIVE' and not (len(d) >= 8 and d[4:6] in (b'\x00\x00', b'\x00\x01')):
                 continue
             return motivo
-    # Saga WAD: u16 0x1234 and then the version (0x0201 in 2009/2012, 0x0202 in 2013/2014)
+    # Saga WAD: u16 0x1234 and then the version (0x0201 in 2009/2013, 0x0202 in 2013/2014)
     if d[0:2] == b'\x34\x12' and d[2:4] in (b'\x01\x02', b'\x02\x02'):
         return 'WAD (0x1234)'
     # Xbox 360 TDX: u16 0x0200 and a reasonable size after it
@@ -155,11 +165,13 @@ def cabecera(ruta, solo_juego=False):
 
 
 def referencias(raiz):
-    """Folders whose files cannot appear in the repository (the user's data, read-only)."""
-    proyecto = os.path.dirname(os.path.abspath(raiz))
-    return [c for c in (os.path.join(proyecto, 'game'), os.path.join(proyecto, 'tu'),
-                        os.path.join(proyecto, 'dlc'), os.path.join(proyecto, 'nx', 'out', 'pack'))
-            if os.path.isdir(c)]
+    """Original user data, including the 2013 DLC folders kept beside the project."""
+    project = os.path.dirname(os.path.abspath(raiz))
+    candidates = [os.path.join(project, name) for name in ('game', 'tu', 'dlc', 'nx/out/pack')]
+    for name in os.listdir(project):
+        if name.startswith('Magic - The Gathering'):
+            candidates.append(os.path.join(project, name))
+    return list(dict.fromkeys(path for path in candidates if os.path.isdir(path)))
 
 
 def main():
@@ -174,13 +186,14 @@ def main():
 
     problemas = []
     archivos = []
-    for base, dirs, files in os.walk(repo):
-        dirs[:] = sorted(d for d in dirs if d not in CARPETAS_IGNORADAS)
-        for d in dirs:
-            if d.lower() in CARPETAS_PROHIBIDAS:
-                problemas.append('forbidden folder: %s' % os.path.relpath(os.path.join(base, d), repo))
-        for nombre in sorted(files):
-            archivos.append(os.path.join(base, nombre))
+    tracked = git_files(repo)
+    if tracked is None:
+        ap.error('the publication check needs a Git checkout')
+    for rel in tracked:
+        partes = rel.split('/')
+        if any(part.lower() in CARPETAS_PROHIBIDAS for part in partes[:-1]):
+            problemas.append('forbidden folder: %s' % rel)
+        archivos.append(os.path.join(repo, *partes))
 
     hashes = {}
     powerpc = 0
