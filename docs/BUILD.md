@@ -27,8 +27,8 @@ runs `install/install.py`, which reads the profile `install/games/mtg13.json`. I
 8. **shaders** — builds SPIRV-Cross with the host compiler, takes devkitPro's `uam`, extracts the
    shader containers, configures the host renderer, builds `renut_shader_cache_gen`, translates to
    SPIR-V and GLSL and assembles the deko3d package.
-9. **nro** — configures the Switch build with devkitA64 and builds the NRO with the name, author
-   and icon from `settings.ini` (or `--name`, `--author`, `--icon`).
+9. **nro** — configures the Switch build with devkitA64 and builds the NRO with the name
+   and icon from `settings.ini` (or `--name`, `--icon`); the author is always Nispero.
 10. **assemble** — writes `output/switch/mtg13-nx/` and its SHA256 manifest.
 
 Host tools use LLVM clang (18 or newer) with `-march=x86-64-v2` and the Visual Studio C++
